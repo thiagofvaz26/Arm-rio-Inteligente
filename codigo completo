@@ -1,0 +1,256 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// ===== LCD I2C =====
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// ===== Quantidade de compartimentos =====
+#define TOTAL_COMPARTIMENTOS 100
+
+// ===== Pinos dos botões =====
+#define BOTAO_PROXIMO 2
+#define BOTAO_ANTERIOR 3
+#define BOTAO_MENU 4
+#define BOTAO_OK 5
+
+// ===== Sensor e fechadura =====
+#define SENSOR_PORTA 6
+#define FECHADURA 8
+
+// ===== Variáveis principais =====
+int compartimentoAtual = 1;
+int menuAtual = 0;
+
+// ===== Vetores dos 100 compartimentos =====
+bool ocupado[TOTAL_COMPARTIMENTOS];
+bool portaAberta[TOTAL_COMPARTIMENTOS];
+
+// ===== Função para iniciar LCD =====
+void initLCD(LiquidCrystal_I2C *lcd) {
+  lcd->init();
+  lcd->backlight();
+}
+
+// ===== Função para escrever no LCD =====
+void escreverLCD(LiquidCrystal_I2C *lcd, String msg, int coluna, int linha) {
+  lcd->setCursor(coluna, linha);
+  lcd->print(msg);
+}
+
+// ===== Limpa uma linha do LCD =====
+void limparLinha(int linha) {
+  lcd.setCursor(0, linha);
+  lcd.print("                ");
+}
+
+// ===== Tela inicial =====
+void telaInicial() {
+  lcd.clear();
+  escreverLCD(&lcd, "Armario Smart", 0, 0);
+  escreverLCD(&lcd, "de Entregas", 0, 1);
+  delay(2000);
+}
+
+// ===== Mostra menu principal =====
+void mostrarMenu() {
+  lcd.clear();
+
+  switch (menuAtual) {
+
+    case 0:
+      escreverLCD(&lcd, "Compartimento", 0, 0);
+      escreverLCD(&lcd, String(compartimentoAtual), 0, 1);
+
+      if (ocupado[compartimentoAtual - 1] == true) {
+        escreverLCD(&lcd, " Ocupado", 4, 1);
+      } else {
+        escreverLCD(&lcd, " Livre", 4, 1);
+      }
+      break;
+
+    case 1:
+      escreverLCD(&lcd, "Operacao:", 0, 0);
+      escreverLCD(&lcd, "Abrir compart.", 0, 1);
+      break;
+
+    case 2:
+      escreverLCD(&lcd, "Operacao:", 0, 0);
+      escreverLCD(&lcd, "Registrar ocup.", 0, 1);
+      break;
+
+    case 3:
+      escreverLCD(&lcd, "Operacao:", 0, 0);
+      escreverLCD(&lcd, "Verif retirada", 0, 1);
+      break;
+  }
+}
+
+// ===== Próximo compartimento =====
+void proximoCompartimento() {
+  compartimentoAtual++;
+
+  if (compartimentoAtual > TOTAL_COMPARTIMENTOS) {
+    compartimentoAtual = 1;
+  }
+
+  menuAtual = 0;
+  mostrarMenu();
+}
+
+// ===== Compartimento anterior =====
+void compartimentoAnterior() {
+  compartimentoAtual--;
+
+  if (compartimentoAtual < 1) {
+    compartimentoAtual = TOTAL_COMPARTIMENTOS;
+  }
+
+  menuAtual = 0;
+  mostrarMenu();
+}
+
+// ===== Troca o menu =====
+void trocarMenu() {
+  menuAtual++;
+
+  if (menuAtual > 3) {
+    menuAtual = 0;
+  }
+
+  mostrarMenu();
+}
+
+// ===== Abrir compartimento =====
+void abrirCompartimento(int numero) {
+  int indice = numero - 1;
+
+  lcd.clear();
+  escreverLCD(&lcd, "Abrindo comp:", 0, 0);
+  escreverLCD(&lcd, String(numero), 0, 1);
+
+  digitalWrite(FECHADURA, HIGH);
+  delay(3000);
+  digitalWrite(FECHADURA, LOW);
+
+  portaAberta[indice] = true;
+
+  lcd.clear();
+  escreverLCD(&lcd, "Compartimento", 0, 0);
+  escreverLCD(&lcd, "aberto", 0, 1);
+
+  delay(2000);
+  mostrarMenu();
+}
+
+// ===== Registrar ocupação =====
+void registrarOcupacao(int numero) {
+  int indice = numero - 1;
+
+  ocupado[indice] = true;
+  portaAberta[indice] = false;
+
+  lcd.clear();
+  escreverLCD(&lcd, "Ocupacao salva", 0, 0);
+  escreverLCD(&lcd, "Comp: ", 0, 1);
+  escreverLCD(&lcd, String(numero), 6, 1);
+
+  delay(2000);
+  mostrarMenu();
+}
+
+// ===== Verificar retirada =====
+void verificarRetirada(int numero) {
+  int indice = numero - 1;
+
+  int leituraSensor = digitalRead(SENSOR_PORTA);
+
+  lcd.clear();
+
+  if (ocupado[indice] == true && leituraSensor == LOW) {
+    ocupado[indice] = false;
+    portaAberta[indice] = true;
+
+    escreverLCD(&lcd, "Retirada feita", 0, 0);
+    escreverLCD(&lcd, "Comp: ", 0, 1);
+    escreverLCD(&lcd, String(numero), 6, 1);
+  }
+
+  else if (ocupado[indice] == false) {
+    escreverLCD(&lcd, "Compartimento", 0, 0);
+    escreverLCD(&lcd, "ja esta livre", 0, 1);
+  }
+
+  else {
+    escreverLCD(&lcd, "Retirada nao", 0, 0);
+    escreverLCD(&lcd, "confirmada", 0, 1);
+  }
+
+  delay(2000);
+  mostrarMenu();
+}
+
+// ===== Executa opção selecionada =====
+void executarOperacao() {
+  if (menuAtual == 0) {
+    mostrarMenu();
+  }
+
+  else if (menuAtual == 1) {
+    abrirCompartimento(compartimentoAtual);
+  }
+
+  else if (menuAtual == 2) {
+    registrarOcupacao(compartimentoAtual);
+  }
+
+  else if (menuAtual == 3) {
+    verificarRetirada(compartimentoAtual);
+  }
+}
+
+// ===== Setup =====
+void setup() {
+  initLCD(&lcd);
+
+  pinMode(BOTAO_PROXIMO, INPUT_PULLUP);
+  pinMode(BOTAO_ANTERIOR, INPUT_PULLUP);
+  pinMode(BOTAO_MENU, INPUT_PULLUP);
+  pinMode(BOTAO_OK, INPUT_PULLUP);
+
+  pinMode(SENSOR_PORTA, INPUT_PULLUP);
+  pinMode(FECHADURA, OUTPUT);
+
+  digitalWrite(FECHADURA, LOW);
+
+  for (int i = 0; i < TOTAL_COMPARTIMENTOS; i++) {
+    ocupado[i] = false;
+    portaAberta[i] = false;
+  }
+
+  telaInicial();
+  mostrarMenu();
+}
+
+// ===== Loop principal =====
+void loop() {
+
+  if (digitalRead(BOTAO_PROXIMO) == LOW) {
+    proximoCompartimento();
+    delay(300);
+  }
+
+  if (digitalRead(BOTAO_ANTERIOR) == LOW) {
+    compartimentoAnterior();
+    delay(300);
+  }
+
+  if (digitalRead(BOTAO_MENU) == LOW) {
+    trocarMenu();
+    delay(300);
+  }
+
+  if (digitalRead(BOTAO_OK) == LOW) {
+    executarOperacao();
+    delay(300);
+  }
+}
